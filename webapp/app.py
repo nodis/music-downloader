@@ -451,6 +451,11 @@ def main() -> None:
     logger.info("API 服务转后台启动，Web 服务先行就绪")
     task_manager.start()
     apple_manager.start()
+    # 应用重启后恢复停在 pending / matching 的导入批次（断点续跑）
+    try:
+        import_manager.resume_interrupted()
+    except Exception:
+        logger.exception("恢复中断的导入批次失败（不影响启动，可在导入页手动点继续匹配）")
     announcement_service.start()   # 首抓延迟 20s，之后每 12 小时一次
     logger.info("=" * 50)
     logger.info("Deen音乐下载器 Web 服务启动 (v%s)", __version__)

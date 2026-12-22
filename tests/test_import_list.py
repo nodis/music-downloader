@@ -112,6 +112,26 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(r["score"], 60)
         self.assertEqual(r["status"], "needs_confirm")
 
+    def test_candidate_index_follows_returned_order(self):
+        # 第二个候选分数更高，排序后排到首位：候选序号必须重编号为返回列表下标，
+        # 否则前端按数组下标提交、后端按旧序号查找会选错歌
+        cands = [
+            {"id": "low", "name": "晴天", "artists": "某歌手", "album": "", "fee": 0, "platform": "qq"},
+            {"id": "best", "name": "晴天", "artists": "周杰伦", "album": "叶惠美", "fee": 0, "platform": "qq"},
+        ]
+        r = il.match_row(self.ROW, cands)
+        self.assertEqual(r["status"], "matched")
+        self.assertEqual(r["selected"]["id"], "best")
+        self.assertEqual([c["candidate"]["id"] for c in r["candidates"]], ["best", "low"])
+        self.assertEqual([c["index"] for c in r["candidates"]], [0, 1])
+
+    def test_candidate_index_unique_after_truncate(self):
+        many = [dict(self.cand(name=f"晴天{i}"), id=f"c{i}") for i in range(7)]
+        r = il.match_row(self.ROW, many)
+        self.assertEqual(len(r["candidates"]), il.MAX_CANDIDATES)
+        self.assertEqual([c["index"] for c in r["candidates"]],
+                         list(range(il.MAX_CANDIDATES)))
+
     def test_keyword(self):
         self.assertEqual(il.build_search_keyword({"title": "晴天", "artist": "周杰伦"}), "晴天 周杰伦")
         self.assertEqual(il.build_search_keyword({"title": "晴天", "artist": ""}), "晴天")

@@ -11,6 +11,23 @@ if (window.IS_ADMIN === false) {
     }
 }
 
+// 旧开关 overwrite_existing 勾选时等同「一律覆盖重下」：下拉框同步显示并禁用，
+// 原下拉选择暂存到 dataset.saved，取消勾选后恢复，避免保存后的值与实际行为不一致
+function syncOverwritePolicy() {
+    const form = document.getElementById("settings-form");
+    if (!form || !form.overwrite_existing || !form.existing_file_policy) return;
+    const cb = form.overwrite_existing;
+    const sel = form.existing_file_policy;
+    if (cb.checked) {
+        if (!sel.disabled) sel.dataset.saved = sel.value;
+        sel.value = "overwrite";
+        sel.disabled = true;
+    } else if (sel.disabled) {
+        sel.disabled = false;
+        sel.value = sel.dataset.saved || "smart";
+    }
+}
+
 // 加载设置
 async function loadSettings() {
     try {
@@ -92,6 +109,8 @@ async function loadSettings() {
         form.filename_include_album.checked = s.filename_include_album !== "false";
         form.overwrite_existing.checked = s.overwrite_existing === "true";
         form.existing_file_policy.value = s.existing_file_policy || "smart";
+        form.existing_file_policy.dataset.saved = form.existing_file_policy.value;
+        syncOverwritePolicy();
         form.delete_old_on_upgrade.checked = s.delete_old_on_upgrade !== "false";
         form.auto_sync_enabled.checked = s.auto_sync_enabled === "true";
     } catch (e) {
@@ -100,6 +119,9 @@ async function loadSettings() {
 }
 
 // 保存设置
+document.getElementById("settings-form").addEventListener("change", function(e) {
+    if (e.target && e.target.name === "overwrite_existing") syncOverwritePolicy();
+});
 document.getElementById("settings-form").addEventListener("submit", async function(e) {
     e.preventDefault();
     const form = this;
@@ -151,7 +173,10 @@ document.getElementById("settings-form").addEventListener("submit", async functi
         write_lyric: form.write_lyric.checked ? "true" : "false",
         filename_include_album: form.filename_include_album.checked ? "true" : "false",
         overwrite_existing: form.overwrite_existing.checked ? "true" : "false",
-        existing_file_policy: form.existing_file_policy.value,
+        // 旧开关勾选时下拉框只是被同步显示为 overwrite，落库仍保留用户原先选的下拉策略
+        existing_file_policy: form.overwrite_existing.checked
+            ? (form.existing_file_policy.dataset.saved || "smart")
+            : form.existing_file_policy.value,
         delete_old_on_upgrade: form.delete_old_on_upgrade.checked ? "true" : "false",
         auto_sync_enabled: form.auto_sync_enabled.checked ? "true" : "false",
     };

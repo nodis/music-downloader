@@ -172,7 +172,6 @@ def build_plan(records: list[dict], base, *, path_template: str,
             elif (not case_only) and fs_exists(target):
                 result, detail = "target_exists", "目标文件已存在，不覆盖"
 
-        summary[result] = summary.get(result, 0) + 1
         items.append({
             "key": str(old_path),
             "song_ids": [[str(r.get("id")), str(r.get("platform") or "")] for r in recs],
@@ -188,6 +187,26 @@ def build_plan(records: list[dict], base, *, path_template: str,
             "album": str(first.get("album") or ""),
             "needs_confirm": result == "size_unverified",
         })
+
+    # 两个不同文件按当前模板算出同一个目标路径：预览即标「记录冲突」，
+    # 避免执行时第一个移过去、第二个才报目标已存在而中途停下
+    by_target: dict[str, list[dict]] = {}
+    for it in items:
+        if it["result"] in ("ok", "size_unverified"):
+            key = os.path.normcase(os.path.abspath(it["new_path"]))
+            by_target.setdefault(key, []).append(it)
+    for group in by_target.values():
+        if len(group) < 2:
+            continue
+        for it in group:
+            it["result"] = "conflict"
+            it["label"] = RESULT_LABELS["conflict"]
+            it["detail"] = "多个文件按当前模板会整理到同一目标路径，未列入可整理"
+            it["needs_confirm"] = False
+
+    summary = {}
+    for it in items:
+        summary[it["result"]] = summary.get(it["result"], 0) + 1
 
     warnings = []
     for label, tpl in (("分类路径模板", path_template), ("文件名模板", filename_template)):

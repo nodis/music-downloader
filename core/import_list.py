@@ -373,6 +373,10 @@ def match_row(row: dict, candidates: list[dict]) -> dict:
         })
     scored.sort(key=lambda x: (-x["score"], x["index"]))
     top = scored[:MAX_CANDIDATES]
+    # 排序截断后重新编号：前端按 candidates 数组下标提交候选序号，
+    # select_item 也按这里的 index 查找；若沿用排序前序号，排序后错位会选错歌
+    for pos, entry in enumerate(top):
+        entry["index"] = pos
     if not top or top[0]["score"] < 50:
         best_score = top[0]["score"] if top else 0
         return {

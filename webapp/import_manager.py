@@ -122,6 +122,25 @@ class ImportManager:
         store.update_batch(batch_id, status="pending", error_msg="")
         self._ensure_worker()
 
+    def resume_interrupted(self) -> int:
+        """启动时恢复中断的导入批次。
+
+        匹配线程只在创建批次 / 手动继续时启动；应用重启后停在 pending / matching
+        的批次没有任何线程处理，页面会一直显示「匹配中」。这里把中断的 matching
+        归回 pending（只跑 status=pending 的条目，断点续跑）并在有待处理批次时
+        启动匹配线程。返回恢复的批次数。
+        """
+        with db_conn(write=True) as conn:
+            conn.execute(
+                "UPDATE import_batches SET status = 'pending' WHERE status = 'matching'"
+            )
+            n = conn.execute(
+                "SELECT COUNT(*) FROM import_batches WHERE status = 'pending'"
+            ).fetchone()[0]
+        if int(n or 0) > 0:
+            self._ensure_worker()
+        return int(n or 0)
+
     def _ensure_worker(self) -> None:
         with self._lock:
             if self._thread is not None and self._thread.is_alive():

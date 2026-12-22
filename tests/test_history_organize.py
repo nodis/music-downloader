@@ -149,6 +149,18 @@ class BuildPlanTest(unittest.TestCase):
         self.assertEqual(plan["items"][0]["result"], "conflict")
         self.assertEqual(sorted(plan["items"][0]["song_ids"]), [["1", "qq"], ["2", "qq"]])
 
+    def test_two_files_mapping_to_same_target_conflict(self):
+        # 不同目录下的两个文件按当前模板（平铺 + 默认命名）算出同一个目标：
+        # 预览阶段即标冲突，避免执行到第二个才报目标已存在而中途停下
+        old1 = self.base / "a" / "x.mp3"
+        old2 = self.base / "b" / "y.mp3"
+        plan = self._plan([rec(old1, sid="1"), rec(old2, sid="2")],
+                          {str(old1): 100, str(old2): 100},
+                          path_template="__flat__")
+        self.assertEqual([it["result"] for it in plan["items"]], ["conflict", "conflict"])
+        self.assertEqual(plan["summary"], {"conflict": 2})
+        self.assertFalse(any(it["needs_confirm"] for it in plan["items"]))
+
     def test_year_warning_and_blank_year_removed(self):
         old = self.base / "old.mp3"
         plan = self._plan([rec(old)], {str(old): 100},

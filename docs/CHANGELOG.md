@@ -2,6 +2,24 @@
 
 本文件记录各版本变更内容（最新版本在最前）。
 
+## 0.11.5（2026-12-22，测试版）
+
+> 本版本由 WorkBuddy 自动检查与修改，非人工手写，供作者审阅与合并参考。
+
+### 修复
+
+- **匹配候选排序后序号错位**：`import_list.match_row` 对候选按得分排序截断后重新编号（`index`），避免前端按数组下标提交候选时选错歌、`select_item` 按序号查不到；新增候选序号随返回顺序、截断后不重复的用例
+- **「全部覆盖重下」绕过同名策略**：设置 `overwrite_existing=true` 时原仅影响下载器内部，`existing_file_policy` 仍按原值判定导致 `stop` 模式下覆盖任务失败。新增 `task_manager.effective_file_policy()`，`overwrite_existing` 开启时一律按 `overwrite` 执行；设置页勾选后下拉框联动置为覆盖并锁定，取消时恢复原选择
+- **升级替换任务目标即旧文件本身时失败**：替换旧文件的升级任务，新路径与 `replace_old_path` 相同，按 `existing_file_policy=stop` 或旧文件无标签会被判成同名冲突而标失败。现在同路径替换强制按覆盖处理，不再误判
+- **重启后导入批次停在「匹配中」**：匹配线程仅在创建批次或点继续匹配时启动，应用重启后 `pending/matching` 批次无人接管。新增 `ImportManager.resume_interrupted()`：启动时把 `matching` 批次复位为 `pending`，有等待批次则唤醒线程；`app.main()` 启动时调用，失败不影响启动
+- **删记录时误删被其他记录共用的歌曲文件**：同曲跨平台沿用或合并后多条成功记录指向同一文件，删除其中一条会连带删文件使其余记录悬空。`_delete_song_file` 增加共享引用判定（保留并返回提示），删除批次记录与重新下载两处调用同步处理
+- **创建导入批次参数校验顺序**：先校验 `platform` 合法性再解析上传/链接/文本内容，非法平台不再白做一次解析
+- **历史整理目标路径冲突未在预览阶段拦截**：两个旧文件按当前模板映射到同一目标路径时，原来预览显示可整理、执行到第二个才失败中断。预览即标为冲突并说明原因，汇总统计按冲突标定后重算
+
+### 其他
+
+- 新增 `tests/test_task_policy.py`（5 项）、`tests/test_delete_song_file.py`（4 项），并在 `tests/test_import_list.py`、`tests/test_import_manager.py`、`tests/test_import_batch_ops.py`、`tests/test_history_organize.py` 补 6 项，全量 143 项通过
+
 ## 0.11.4（2026-12-22，测试版）
 
 ### 新增

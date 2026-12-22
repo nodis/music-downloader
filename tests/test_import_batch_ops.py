@@ -3,6 +3,7 @@
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -330,6 +331,29 @@ class ImportBatchOpsTest(unittest.TestCase):
             self.mgr.select_item(items[13]["id"], skip=True)
         with self.assertRaises(ValueError):
             self.mgr.research_item(items[13]["id"], "netease")
+
+    def test_resume_interrupted_batch_after_restart(self):
+        bid = store.create_batch("中断批次", "text", "", "qq",
+                                 [{"title": "晴天", "artist": "周杰伦"}])
+        store.update_batch(bid, status="matching")
+        # 模拟重启后的新管理器：没有后台线程，需靠 resume_interrupted 恢复
+        mgr = ImportManager(task_manager=self.tm, search_fn=lambda p, k: [],
+                            sleep_fn=lambda s: None, interval=(0, 0), backoff=(0,))
+        self.assertEqual(mgr.resume_interrupted(), 1)
+        self.assertEqual(store.get_batch(bid)["status"], "pending")
+        deadline = time.time() + 3
+        while time.time() < deadline and store.get_batch(bid)["status"] != "completed":
+            time.sleep(0.02)
+        self.assertEqual(store.get_batch(bid)["status"], "completed")
+        self.assertEqual(store.list_items(bid)[0]["status"], "not_found")
+        # 等后台线程退出后再清理临时目录（Windows 下 sqlite 文件占用会删不掉）
+        while time.time() < deadline and mgr._thread is not None:
+            time.sleep(0.02)
+
+    def test_resume_interrupted_noop_without_pending(self):
+        mgr = ImportManager(task_manager=self.tm, search_fn=lambda p, k: [],
+                            sleep_fn=lambda s: None, interval=(0, 0), backoff=(0,))
+        self.assertEqual(mgr.resume_interrupted(), 0)
 
 
 if __name__ == "__main__":

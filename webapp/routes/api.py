@@ -955,10 +955,14 @@ def _delete_song_record(pk: int, delete_file: bool) -> tuple[bool, str]:
         if not song or not song.file_path:
             file_msg = "（无关联音乐文件）"
         else:
-            ok, err = _delete_song_file(song.file_path)
+            ok, err, kept = _delete_song_file(
+                song.file_path, song.id, task.platform or "netease")
             if err:
                 return False, f"删除音乐文件失败：{err}，记录未删除"
-            file_msg = "和音乐文件" if ok else "（音乐文件已不存在）"
+            if kept:
+                file_msg = "（音乐文件仍被其他下载记录引用，已保留）"
+            else:
+                file_msg = "和音乐文件" if ok else "（音乐文件已不存在）"
 
         # 级联删除：该歌曲在所有歌单的关联任务记录 + songs 表记录（同一事务）
         log_ctx = (task.artists, task.song_name, task.song_id, task.platform)
@@ -1168,7 +1172,7 @@ def redownload_songs():
             song = get_song(task.song_id, plat)
             # 失败记录无 file_path（或文件本就不存在）时视为无需删文件
             if song and song.file_path:
-                _ok, file_err = _delete_song_file(song.file_path)
+                _ok, file_err, _kept = _delete_song_file(song.file_path, song.id, plat)
                 if file_err:
                     file_failed += 1
                     if len(file_details) < _BATCH_DETAIL_MAX:
@@ -1268,33 +1272,67 @@ def _check_output_dir_writable(output_dir: str) -> str:
     return ""
 
 
-def _delete_song_file(file_path: str) -> tuple[bool, str]:
+def _song_file_referenced_by_other_record(file_path: str, song_id, platform) -> bool:
+    """是否还有其他成功下载记录指向同一文件。
+
+    同一首歌换平台下载会沿用已有文件（多条 songs 记录指向同一路径），
+    删其中一条记录时若连带删文件，会留下指向不存在文件的悬空成功记录，
+    既不显示文件又挡住重新下载。
+    """
+    try:
+        target = os.path.normcase(os.path.abspath(str(file_path)))
+    except (OSError, ValueError):
+        return False
+    with db_conn() as conn:
+        rows = conn.execute(
+            "SELECT id, platform, file_path FROM songs "
+            "WHERE status = 'success' AND file_path IS NOT NULL AND file_path != ''"
+        ).fetchall()
+    for r in rows:
+        if (str(r["id"]) == str(song_id)
+                and str(r["platform"] or "") == str(platform or "")):
+            continue
+        try:
+            if os.path.normcase(os.path.abspath(str(r["file_path"]))) == target:
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
+def _delete_song_file(file_path: str, song_id: str = "",
+                      platform: str = "") -> tuple[bool, str, bool]:
     """删除本地音乐文件
 
     Returns:
-        (是否实际删除了文件, 错误信息)。err 非空表示不应继续删库。
-        文件本来就不存在时返回 (False, "")，视为可继续删库。
+        (是否实际删除了文件, 错误信息, 是否因被其他下载记录引用而保留)。
+        err 非空表示不应继续删库；文件本来就不存在时返回 (False, "", False)，
+        视为可继续删库。被其他成功记录（如另一平台沿用同一文件）引用时
+        不删文件并返回 kept=True，调用方仍可删除本条记录。
     """
     try:
         path = Path(file_path).resolve()
     except (OSError, ValueError) as e:
-        return False, f"无效的文件路径（{e}）"
+        return False, f"无效的文件路径（{e}）", False
 
     # 安全校验：只允许删除下载目录内的文件，防止误删任意路径
     out_dir = _resolve_output_dir()
     if not path.is_relative_to(out_dir):
-        return False, "文件不在下载目录内，为安全起见未删除"
+        return False, "文件不在下载目录内，为安全起见未删除", False
 
     if not path.exists():
-        return False, ""
+        return False, "", False
+
+    if song_id and _song_file_referenced_by_other_record(file_path, song_id, platform):
+        return False, "", True
 
     try:
         path.unlink()
-        return True, ""
+        return True, "", False
     except OSError as e:
         # Windows 下文件被占用（如正在播放）会走到这里
         logger.warning("删除音乐文件失败: %s (%s)", path, e)
-        return False, str(e)
+        return False, str(e), False
 
 
 # ======================================================================
@@ -4221,22 +4259,28 @@ def create_import_batch():
 
     upload = request.files.get("file")
     if upload is not None:
+        platform = str(request.form.get("platform") or "qq").strip().lower()
+    else:
+        data = _json_body()
+        platform = str(data.get("platform") or "qq").strip().lower()
+    # 先校验下载平台，再做解析 / 上游拉取（链接导入不为非法平台白跑一趟上游）
+    if platform not in _IMPORT_PLATFORMS:
+        return jsonify({"code": 1, "msg": "请选择下载平台（网易云 / QQ音乐 / 酷狗音乐）"}), 400
+
+    if upload is not None:
         raw = upload.read(MAX_IMPORT_BYTES + 1)
         if len(raw) > MAX_IMPORT_BYTES:
             limit_mb = MAX_IMPORT_BYTES // (1024 * 1024)
             return jsonify({"code": 1, "msg": f"清单文件过大（上限 {limit_mb} MB）"}), 400
         filename = upload.filename or ""
         rows = import_list.parse_file(filename, raw)
-        platform = (request.form.get("platform") or "qq").strip().lower()
         base_name = filename.rsplit(".", 1)[0] if "." in filename else filename
-        name = (request.form.get("name") or "").strip() or base_name or "清单导入"
+        name = str(request.form.get("name") or "").strip() or base_name or "清单导入"
         source_type, source_ref = "file", filename
     else:
-        data = _json_body()
-        platform = (data.get("platform") or "qq").strip().lower()
-        source_type = (data.get("source_type") or "text").strip().lower()
+        source_type = str(data.get("source_type") or "text").strip().lower()
         if source_type == "link":
-            link = (data.get("link") or "").strip()
+            link = str(data.get("link") or "").strip()
             if not link:
                 return jsonify({"code": 1, "msg": "请输入歌单链接"})
             if len(link) > 2000:
@@ -4257,7 +4301,7 @@ def create_import_batch():
                     "msg": f"来源与下载平台同为「{pname}」，建议直接用「添加歌单」页签同步，无需逐首匹配",
                 })
             rows = info["rows"]
-            name = (data.get("name") or "").strip() or info["name"]
+            name = str(data.get("name") or "").strip() or info["name"]
             source_ref = link
         else:
             text = data.get("content") or ""
@@ -4266,13 +4310,11 @@ def create_import_batch():
             if len(text.encode("utf-8")) > MAX_IMPORT_BYTES:
                 limit_mb = MAX_IMPORT_BYTES // (1024 * 1024)
                 return jsonify({"code": 1, "msg": f"粘贴内容过长（上限 {limit_mb} MB）"}), 400
-            fmt = (data.get("format") or "auto").strip().lower()
+            fmt = str(data.get("format") or "auto").strip().lower()
             rows = import_list.parse_text(text, fmt)
-            name = (data.get("name") or "").strip() or "粘贴清单导入"
+            name = str(data.get("name") or "").strip() or "粘贴清单导入"
             source_type, source_ref = "text", ""
 
-    if platform not in _IMPORT_PLATFORMS:
-        return jsonify({"code": 1, "msg": "请选择下载平台（网易云 / QQ音乐 / 酷狗音乐）"}), 400
     if not rows:
         return jsonify({"code": 1, "msg": "未解析到有效歌曲：请检查格式（CSV 需有「歌名」列，M3U8 需有 #EXTINF 行）"})
     if len(rows) > MAX_IMPORT_ROWS:

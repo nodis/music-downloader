@@ -186,6 +186,28 @@ class ImportManagerTest(unittest.TestCase):
         self.assertIn("搜索失败", items[0]["reason"])
         self.assertEqual(items[1]["status"], "matched")
 
+    def test_candidate_index_matches_position_after_sort(self):
+        # 候选 1 分数低、候选 2 完全匹配：排序后 best 排到下标 0，low 排到下标 1
+        def search(platform, keyword):
+            return [cand("low", "晴天", "某歌手", platform=platform),
+                    cand("best", "晴天", "周杰伦", "叶惠美", platform)]
+
+        tm = FakeTM()
+        mgr = ImportManager(task_manager=tm, search_fn=search, sleep_fn=lambda s: None,
+                            interval=(0, 0), backoff=(0,))
+        batch_id = store.create_batch("候选序号", "text", "", "qq",
+                                      [{"title": "晴天", "artist": "周杰伦", "album": "叶惠美"}])
+        mgr._process_batch(batch_id)
+        item = store.list_items(batch_id)[0]
+        self.assertEqual(item["status"], "matched")
+        self.assertEqual(item["selected"]["id"], "best")
+        self.assertEqual([c["candidate"]["id"] for c in item["candidates"]], ["best", "low"])
+        self.assertEqual([c["index"] for c in item["candidates"]], [0, 1])
+        # 按返回列表下标改选第 2 个候选（low），选中结果必须与下拉框显示一致
+        picked = mgr.select_item(item["id"], index=1)
+        self.assertEqual(picked["status"], "matched")
+        self.assertEqual(picked["selected"]["id"], "low")
+
 
 if __name__ == "__main__":
     unittest.main()

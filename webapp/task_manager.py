@@ -74,6 +74,27 @@ from failure_reasons import (
 
 logger = logging.getLogger(__name__)
 
+
+def effective_file_policy(configured: str, *, overwrite_existing: bool = False,
+                          replace_old_path: str = "", target_path=None) -> str:
+    """解析本次落盘的同名文件策略（与设置页口径一致）。
+
+    - 旧开关 overwrite_existing=true：等同「一律覆盖重下」，不再看下拉策略；
+    - 升级替换任务且目标路径就是待替换的旧文件：用户已明确要求重下替换该文件，
+      按覆盖重下处理，不受 stop 策略或旧文件标签缺失导致的「无法确认同曲」影响。
+    """
+    policy = str(configured or "smart").strip().lower() or "smart"
+    if overwrite_existing:
+        return "overwrite"
+    old_raw = str(replace_old_path or "").strip()
+    if old_raw and target_path is not None:
+        try:
+            if Path(old_raw).resolve() == Path(str(target_path)).resolve():
+                return "overwrite"
+        except (OSError, ValueError):
+            pass
+    return policy
+
 # 项目根目录（code/client），用于解析相对路径的 output_dir
 # frozen: PyInstaller 打包后用 exe 同级目录作为根目录
 if getattr(sys, "frozen", False):
@@ -2394,6 +2415,7 @@ class TaskManager:
         # 同一首歌（可能是另一平台记录，或换平台重下）不在这里拦：交给下载器
         # 按 existing_file_policy 判定（同曲音质偏低→覆盖，否则→沿用），
         # 只有确认是不同歌曲或无法确认归属时才拦。
+        target_path = None
         try:
             target_path = downloader.target_path(sub_dir, filename)
             occupied = models.get_song_by_path(str(target_path))
@@ -2414,7 +2436,13 @@ class TaskManager:
         try:
             # 阶段 4/4：传输
             self._cur_stage = "transfer"
-            file_policy = Setting.get("existing_file_policy", "smart") or "smart"
+            task_row = models.get_task(task_pk)
+            file_policy = effective_file_policy(
+                Setting.get("existing_file_policy", "smart"),
+                overwrite_existing=(Setting.get("overwrite_existing", "false") == "true"),
+                replace_old_path=str(getattr(task_row, "replace_old_path", "") or ""),
+                target_path=target_path,
+            )
             outcome = downloader.download(
                 url=url,
                 sub_dir=sub_dir,

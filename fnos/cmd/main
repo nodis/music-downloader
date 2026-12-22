@@ -4,7 +4,7 @@
 # 返回码: 0=运行成功, 3=未运行
 set -u
 
-APP_NAME="deen-music-downloader"
+APP_NAME="deen-music-downloader-test"
 # TRIM_* 由 fnOS 生命周期框架注入；${VAR:-} 空缺省避免 set -u 直接炸，
 # 缺失属于框架异常，start_app 内显式校验并早退报错（不猜替代路径）
 TRIM_APPDEST="${TRIM_APPDEST:-}"
@@ -13,10 +13,10 @@ TRIM_TEMP_LOGFILE="${TRIM_TEMP_LOGFILE:-}"
 TRIM_PKGTMP="${TRIM_PKGTMP:-}"
 TRIM_PKGHOME="${TRIM_PKGHOME:-}"
 APP_BIN="${TRIM_APPDEST}/server/deen-music-downloader"
-PID_FILE="${TRIM_PKGVAR}/deen-music-downloader.pid"
-LOG_FILE="${TRIM_PKGVAR}/deen-music-downloader.log"
-SOCKET_FILE="${TRIM_APPDEST}/deen-music-downloader.sock"
-GATEWAY_PREFIX="/app/deen-music-downloader"
+PID_FILE="${TRIM_PKGVAR}/deen-music-downloader-test.pid"
+LOG_FILE="${TRIM_PKGVAR}/deen-music-downloader-test.log"
+SOCKET_FILE="${TRIM_APPDEST}/deen-music-downloader-test.sock"
+GATEWAY_PREFIX="/app/deen-music-downloader-test"
 DATA_DIR="${TRIM_PKGVAR}/data"
 
 is_running() {

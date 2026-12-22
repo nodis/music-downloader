@@ -1,13 +1,13 @@
 {
   ".url": {
-    "deen-music-downloader.web": {
-      "title": "Deen音乐下载器",
+    "deen-music-downloader-test.web": {
+      "title": "Deen音乐下载器（测试版）",
       "icon": "images/icon-{0}.png",
       "type": "iframe",
       "protocol": "",
-      "gatewaySocket": "deen-music-downloader.sock",
-      "gatewayPrefix": "/app/deen-music-downloader",
-      "url": "/app/deen-music-downloader",
+      "gatewaySocket": "deen-music-downloader-test.sock",
+      "gatewayPrefix": "/app/deen-music-downloader-test",
+      "url": "/app/deen-music-downloader-test",
       "allUsers": true
     }
   }

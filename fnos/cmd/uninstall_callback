@@ -11,7 +11,7 @@
 #      —— 不依赖 /var/apps/<appname> 链接是否还在
 set -u
 
-APP_NAME="deen-music-downloader"
+APP_NAME="deen-music-downloader-test"
 MODE=$(printf '%s' "${wizard_uninstall_data_mode:-}" | tr -d '[:space:]' | tr 'A-Z' 'a-z')
 _HARD_FAIL=""
 _SEEN=0

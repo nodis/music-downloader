@@ -6,7 +6,7 @@
 # 除 purge 外的一切取值（缺失 / 空 / 未知 / 非法）都按「保存数据」处理
 # ——破坏性操作必须由用户显式选择，宁可多留数据，不可误删。
 #
-# purge 的清理范围严格限定在 fnOS 托管应用目录下的 deen-music-downloader
+# purge 的清理范围严格限定在 fnOS 托管应用目录下的 deen-music-downloader-test
 # （连同文件夹本身）：@appcenter / @appconf / @appdata / @apptemp / @apphome。
 # 应用目录之外的路径（例如用户在设置页另行指定的下载目录）一律不动，
 # 也不解析数据库中的 output_dir。
@@ -20,7 +20,7 @@
 #     只有通过白名单校验的真实路径才会被删除。
 set -u
 
-APP_NAME="deen-music-downloader"
+APP_NAME="deen-music-downloader-test"
 # 归一化：去空白 + 转小写（容忍 " Purge " / "PURGE" 之类的平台写法差异）
 MODE=$(printf '%s' "${wizard_uninstall_data_mode:-}" | tr -d '[:space:]' | tr 'A-Z' 'a-z')
 
@@ -32,7 +32,7 @@ user_msg() {
   printf '%s\n' "$1" >&2
 }
 
-# 裸卷形态校验：只接受 <vol>/@app{center,conf,data,temp,home}/deen-music-downloader
+# 裸卷形态校验：只接受 <vol>/@app{center,conf,data,temp,home}/deen-music-downloader-test
 # 通过返回 0，任何一项不满足返回 1（这是删除的唯一准入条件）
 safe_path() {
   _p=${1:-}
@@ -48,7 +48,7 @@ safe_path() {
     @appcenter|@appconf|@appdata|@apptemp|@apphome) ;;
     *) return 1 ;;
   esac
-  # 深度至少 3（形如 /vol1/@appdata/deen-music-downloader），挡掉根级误配
+  # 深度至少 3（形如 /vol1/@appdata/deen-music-downloader-test），挡掉根级误配
   _slashes=$(printf '%s' "$_p" | tr -cd '/')
   if [ "${#_slashes}" -lt 3 ]; then
     return 1
@@ -91,7 +91,7 @@ stop_leftover() {
   if [ -z "${TRIM_PKGVAR:-}" ]; then
     return 0
   fi
-  _pidfile="$TRIM_PKGVAR/deen-music-downloader.pid"
+  _pidfile="$TRIM_PKGVAR/deen-music-downloader-test.pid"
   if [ ! -f "$_pidfile" ]; then
     return 0
   fi
